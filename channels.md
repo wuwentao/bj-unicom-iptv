@@ -182,7 +182,7 @@ group-title="[高清]北京;[高清]卫视;4K"  # BRTV北京卫视4K：北京+�
 
 ## 4. 字段速查（图例）
 
-- **编号**：IPTV 遥控器频道号；`—` = 未知/未确认。
+- **编号**：IPTV 遥控器频道号；`—` = 未知/未确认。对应 `bj-unicom-iptv.m3u` 每条 `#EXTINF` 的 `channel-number` 属性（独立于 `tvg-id`，由 [`scripts/add_channel_number.py`](scripts/add_channel_number.py) 据显示名 `[N]` 写入；`—`（无 `[N]`）的频道省略该属性）。
 - **频道名称(显示名)**：与 `bj-unicom-iptv.m3u` 一致的最终显示名（名称+`[编号]`+后缀，含 `源1/源2`）。
 - **统计分类**：`1080p`/`1080i`/`高清(扫描未定)`/`4K SDR`/`4K HDR`/`标清`，见[§5.1 统计](#51-分类统计当前-m3u-168-个频道按实测分类)。
 - **分辨率**：实测 `宽x高`。
@@ -464,6 +464,7 @@ group-title="[高清]北京;[高清]卫视;4K"  # BRTV北京卫视4K：北京+�
                                 │
                                 ▼
    Step 6  按 §3 规则把显示名后缀/分组写回 bj-unicom-iptv.m3u（人工，保序）
+           再跑 add_channel_number.py 据显示名 [N] 补 channel-number 属性（幂等）
                                 │
                                 ▼
    Step 7  check_iptv_m3u.sh 整表连通性复验（可选） + §8 文本自检
@@ -478,7 +479,8 @@ group-title="[高清]北京;[高清]卫视;4K"  # BRTV北京卫视4K：北京+�
 | 1 | [`iptv_classify.py`](scripts/iptv_classify.py) | **共享分类逻辑**（与 bash `classify()` 同规则），被探测/汇总脚本复用 | ffprobe JSON → 画质/动态范围/扫描/cat/显示名后缀 |
 | 2 | [`regen_probe_tables.py`](scripts/regen_probe_tables.py) | 判定规则/术语变更后，从已存 JSON **重算**各 `*.md` 判定表，无需重新探测 | `channel-probes/*.md` → 原地更新判定表 |
 | 3 | [`build_summary.py`](scripts/build_summary.py) | 把分散的 `*.md` 内嵌 JSON **汇总**成一张摘要表 | `channel-probes/*.md` → `channel-probes/_all_summary.tsv` |
-| 5 | [`gen_table.py`](scripts/gen_table.py) | 合并 m3u 元数据 + 摘要，生成**按编号排序**的总表 | m3u + `_all_summary.tsv` → `/tmp/channels_table.md`（并入 §5.2） |
+| 5 | [`gen_table.py`](scripts/gen_table.py) | 合并 m3u 元数据 + 摘要，生成**按编号排序**的总表（编号优先读 m3u 的 `channel-number` 属性） | m3u + `_all_summary.tsv` → `/tmp/channels_table.md`（并入 §5.2） |
+| 6 | [`add_channel_number.py`](scripts/add_channel_number.py) | 据显示名 `[N]` 给 m3u 每条 `#EXTINF` 写入 `channel-number`（IPTV 编号，写在 `tvg-id` 前），无 `[N]` 省略；幂等 | `bj-unicom-iptv.m3u` → 原地补 `channel-number` 属性 |
 | 7 | [`check_iptv_m3u.sh`](scripts/check_iptv_m3u.sh) | 整表**连通性**复验、截图、画质 flag 比对（需先把 `rtp://` 换成 udpxy 的 `http://`） | `iptv.m3u` → 带时间戳的报告目录 |
 
 ### 7.3 关键约束
@@ -527,18 +529,18 @@ awk -F'|' 'NR>2 && NF>3{cat=$4;grp=$12;gsub(/^ +| +$/,"",cat);gsub(/^ +| +$/,"",
 ### 8.3 表字段 → m3u 行映射
 
 ```text
-#EXTINF:-1 tvg-id="<tvg-id>" tvg-name="<tvg-name>" tvg-logo="<tvg-logo>" group-title="<group>",<频道名称>[<编号>]<显示名后缀>
+#EXTINF:-1 channel-number="<编号>" tvg-id="<tvg-id>" tvg-name="<tvg-name>" tvg-logo="<tvg-logo>" group-title="<group>",<频道名称>[<编号>]<显示名后缀>
 rtp://<组播地址>
 ```
 
-其中 `<显示名后缀>` 即 §5.2 表「频道名称(显示名)」里的尾部标识：高清 `[高清][1080p]`/`[高清][1080i]`，4K `[4K SDR]`/`[4K HDR]`，标清 `[标清]`；`tvg-logo` 直接取 §5.2 的 tvg-logo 列。示例：
+其中 `<显示名后缀>` 即 §5.2 表「频道名称(显示名)」里的尾部标识：高清 `[高清][1080p]`/`[高清][1080i]`，4K `[4K SDR]`/`[4K HDR]`，标清 `[标清]`；`channel-number` 取 §5.2 的「编号」列（为 `—` 时省略该属性），`tvg-logo` 直接取 §5.2 的 tvg-logo 列。示例：
 
 ```text
 # 4K HDR（去冗余"4K超高清"）
-#EXTINF:-1 tvg-id="26" tvg-name="湖南卫视" tvg-logo="https://epg.51zmt.top:8001/tb1/ws/hunan.png" group-title="[高清]卫视;4K",湖南卫视[405][4K HDR]
+#EXTINF:-1 channel-number="405" tvg-id="26" tvg-name="湖南卫视" tvg-logo="https://epg.51zmt.top:8001/tb1/ws/hunan.png" group-title="[高清]卫视;4K",湖南卫视[405][4K HDR]
 rtp://239.3.1.112:3002
 # 高清隔行（保留[高清]再追加[1080i]）
-#EXTINF:-1 tvg-id="1" tvg-name="CCTV1" tvg-logo="http://epg.51zmt.top:8000/tb1/CCTV/CCTV1.png" group-title="[高清]央视",CCTV-1综合[1][高清][1080i]
+#EXTINF:-1 channel-number="1" tvg-id="1" tvg-name="CCTV1" tvg-logo="http://epg.51zmt.top:8000/tb1/CCTV/CCTV1.png" group-title="[高清]央视",CCTV-1综合[1][高清][1080i]
 rtp://239.3.1.129:8008
 ```
 
