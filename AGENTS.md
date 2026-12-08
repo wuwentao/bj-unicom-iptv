@@ -29,7 +29,7 @@
 | `README.md` | 面向最终用户的首页说明：统计、使用方法、参考链接。 |
 | `channels.md` | **频道数据总表**。每个频道/源经 ffprobe/ffmpeg 实测的分辨率、动态范围(SDR/HDR)、扫描、编码、音频、service_name、建议显示名、失效清单等；含基础知识科普。见[第 11 节](#11-channelsmd-频道数据总表与探测体系)。 |
 | `channel-probes/` | 每个组播地址一个 `<ip>_<port>.md`，保存历次探测的**原始** ffmpeg banner + ffprobe JSON（带时间戳，追加不覆盖）。 |
-| `scripts/` | 维护脚本（见[第 11 节](#11-channelsmd-频道数据总表与探测体系)）：`probe-and-record.sh`（探测+分类+记录）、`probe-all-m3u.sh`（批量）、`iptv_classify.py`（共享分类逻辑）、`build_summary.py`、`gen_table.py`、`regen_probe_tables.py`、`check_iptv_m3u.sh`（整表连通性验证）。 |
+| `scripts/` | 维护脚本（见[第 11 节](#11-channelsmd-频道数据总表与探测体系)）：`probe-and-record.sh`（探测+分类+记录）、`probe-all-m3u.sh`（批量）、`iptv_classify.py`（共享分类逻辑）、`build_summary.py`、`gen_table.py`、`regen_probe_tables.py`、`add_channel_number.py`（按显示名写入 `channel-number` 频道编号字段）、`check_iptv_m3u.sh`（整表连通性验证）。 |
 | `iptv.md` | IPTV 中继原理详解：光猫权限、udpxy、IGMP proxy/snooping、手工组播路由、抓包获取节目源的方法。 |
 | `password.md` | 常见北京联通 IPTV 机顶盒的管理密码对照表。 |
 | `.github/workflows/ci.yml` | GitHub Actions 工作流（目前是模板占位，见[第 9 节已知问题](#9-已知问题与技术债)）。 |
@@ -53,7 +53,7 @@
 ### 3.2 频道条目（每个频道占两行，成对出现）
 
 ```
-#EXTINF:-1 tvg-id="1" tvg-name="CCTV1" tvg-logo="http://epg.51zmt.top:8000/tb1/CCTV/CCTV1.png" group-title="[高清]央视",CCTV-1综合[1][高清]
+#EXTINF:-1 channel-number="1" tvg-id="1" tvg-name="CCTV1" tvg-logo="http://epg.51zmt.top:8000/tb1/CCTV/CCTV1.png" group-title="[高清]央视",CCTV-1综合[1][高清]
 rtp://239.3.1.129:8008
 ```
 
@@ -68,6 +68,7 @@ rtp://239.3.1.129:8008
 
 | 字段 | 示例值 | 含义与来源 |
 | --- | --- | --- |
+| `channel-number` | `"1"` | **IPTV 遥控器频道编号**，等于显示名里纯数字 `[N]`（见 [3.5](#35-显示名命名规则)），即 `channels.md §5.2`「编号」列。**独立于 `tvg-id`**：本字段是遥控器物理频道号，`tvg-id` 是 EPG 频道 ID，二者常不同（如 CCTV-6 电影 `channel-number="6"` 而 `tvg-id="7"`）。固定写在 `tvg-id` **之前**；由 `scripts/add_channel_number.py` 据显示名确定性写入，显示名无 `[N]` 的频道省略此字段（不写空值）。 |
 | `tvg-id` | `"1"` | EPG 频道 ID，来自 `http://epg.51zmt.top:8000`。用于匹配节目单。 |
 | `tvg-name` | `"CCTV1"` | EPG 频道名，来自同一 EPG 源。 |
 | `tvg-logo` | `"http://epg.51zmt.top:8000/tb1/CCTV/CCTV1.png"` | 台标图片 URL，来自同一 EPG 源。 |
@@ -293,6 +294,24 @@ awk '/^#EXTINF/{if(p=="e")print "ERR dup EXTINF @"NR; p="e"; next}
 # 找出缺少 EPG 元数据（tvg-id 为空）的频道
 grep -n 'tvg-id=""' bj-unicom-iptv.m3u
 
+# channel-number 一致性：每条 #EXTINF 的 channel-number 必须等于显示名里的 [N]；无 [N] 则不应有该字段
+python3 - <<'PY'
+import re
+bad = 0
+for l in open("bj-unicom-iptv.m3u", encoding="utf-8"):
+    if not l.startswith("#EXTINF"):
+        continue
+    attrs, _, disp = l.rstrip("\n").rpartition(",")
+    m = re.search(r'channel-number="([^"]*)"', attrs)
+    have = m.group(1) if m else None
+    nums = re.findall(r"\[(\d+)\]", disp)
+    want = nums[-1] if nums else None
+    if have != want:
+        bad += 1
+        print("ERR channel-number:", have, "vs 显示名", want, "|", disp)
+print("channel-number 一致 ✓" if not bad else f"{bad} 处不一致")
+PY
+
 # 强制匹配规则自检（§3.5）：分辨率 ↔ group-title ↔ 显示名后缀 三者一致
 python3 scripts/gen_table.py   # → /tmp/channels_table.md
 awk -F'|' 'NR>2 && NF>3{cat=$4;grp=$12;gsub(/^ +| +$/,"",cat);gsub(/^ +| +$/,"",grp);
@@ -309,6 +328,7 @@ awk -F'|' 'NR>2 && NF>3{cat=$4;grp=$12;gsub(/^ +| +$/,"",cat);gsub(/^ +| +$/,"",
 3. 画质统计与 README 一致（如有变化同步更新 README）。
 4. 新增/改动频道的 `[编号]`、`group-title`、画质标识、组播地址彼此对应无误。
 5. **强制匹配规则自检**（上方 awk）无 `ERR`：实测分辨率 ↔ group-title ↔ 显示名后缀三者一致（见 [3.5](#35-显示名命名规则)）。
+6. **channel-number 一致性**（上方 Python）：每条 `#EXTINF` 的 `channel-number` == 显示名 `[N]`；无 `[N]` 的频道不写该字段。新增/改动频道后重跑 `python3 scripts/add_channel_number.py`（幂等）补齐。
 
 ---
 
@@ -353,7 +373,8 @@ awk -F'|' 'NR>2 && NF>3{cat=$4;grp=$12;gsub(/^ +| +$/,"",cat);gsub(/^ +| +$/,"",
 | `scripts/probe-all-m3u.sh` | 批量：解析 m3u 逐个调用上面脚本，可断点续跑。 |
 | `scripts/iptv_classify.py` | **共享分类逻辑**（与 bash `classify()` 规则一致）：从 ffprobe JSON 算出 cat/name_suffix 等。改判定规则**只改这里 + bash classify()**，保持两者同步。 |
 | `scripts/build_summary.py` | 读 `channel-probes/*.md` 内嵌 JSON → 重建合并摘要 `channel-probes/_all_summary.tsv`。 |
-| `scripts/gen_table.py` | 合并 m3u 元数据 + 摘要 TSV → 生成 `channels.md §5.2` 总表（18 列，按 IPTV 编号排序）。**以 m3u 为最终真源**，不含 override 区。 |
+| `scripts/gen_table.py` | 合并 m3u 元数据 + 摘要 TSV → 生成 `channels.md §5.2` 总表（18 列，按 IPTV 编号排序）。「编号」列优先读 m3u 的 `channel-number` 属性，缺失回退显示名 `[N]`。**以 m3u 为最终真源**，不含 override 区。 |
+| `scripts/add_channel_number.py` | 为 m3u 每条 `#EXTINF` 写入 `channel-number` 属性（IPTV 遥控器编号，取自显示名 `[N]`，固定写在 `tvg-id` 前）；显示名无 `[N]` 的频道省略。**幂等**可反复运行；只改属性区，不动 `rtp://`/显示名/排序/成对结构。 |
 | `scripts/regen_probe_tables.py` | 术语/规则变更后，从已存 JSON **重算**所有 `channel-probes/*.md` 判定表，**不重新探测**。 |
 | `channel-probes/<ip>_<port>.md` | 单个组播地址的探测历史，新记录追加在末尾，**以最新一条为准**；换频道不换地址→同文件追加，换地址→新文件。 |
 
@@ -380,7 +401,8 @@ awk -F'|' 'NR>2 && NF>3{cat=$4;grp=$12;gsub(/^ +| +$/,"",cat);gsub(/^ +| +$/,"",
 | --- | --- |
 | 分辨率/画质/动态范围/扫描/编码/音频/显示名后缀/service_name/provider | **脚本确定性算出** |
 | 频道名称（看台标认台） | 人工/AI（截图在 `~/Downloads/iptv-new-channels-screenshots/` 等） |
-| group-title 归组、IPTV 频道编号 | 人工（机顶盒核对） |
+| group-title 归组、IPTV 频道编号（定值） | 人工（机顶盒核对） |
+| `channel-number` 字段（写入 m3u） | 脚本据显示名 `[N]` 确定性写入（`add_channel_number.py`）；编号本身仍由人工机顶盒核对后体现在显示名里 |
 | tvg-id/tvg-name/tvg-logo | 取自 EPG 源 `epg.51zmt.top`，缺失留空 |
 
 ---

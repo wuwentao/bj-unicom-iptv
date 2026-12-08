@@ -42,13 +42,16 @@ def parse_m3u():
         elif line.startswith("rtp://") and ext:
             addr = line[len("rtp://"):]
             disp = ext.split(",", 1)[-1] if "," in ext else ""  # 最终显示名（含后缀/源N）
-            # 频道编号：取显示名里倒数第一个纯数字 [N]（质量后缀 [1080i]/[4K HDR] 非纯数字，不会误取）
-            nums = re.findall(r"\[(\d+)\]", disp)
-            ch_num = nums[-1] if nums else ""
+            g = lambda k: (re.search(rf'{k}="([^"]*)"', ext) or [None, ""])[1] if re.search(rf'{k}="([^"]*)"', ext) else ""
+            # 频道编号：优先读 m3u 的 channel-number 属性（IPTV 遥控器编号，由 add_channel_number.py 写入）；
+            # 缺失则回退到显示名里倒数第一个纯数字 [N]（质量后缀 [1080i]/[4K HDR] 非纯数字，不会误取）
+            ch_num = g("channel-number")
+            if not ch_num:
+                nums = re.findall(r"\[(\d+)\]", disp)
+                ch_num = nums[-1] if nums else ""
             # 源号：显示名里出现 源1/源2 则提取
             msrc = re.search(r"源([12])", disp)
             src = msrc.group(1) if msrc else ""
-            g = lambda k: (re.search(rf'{k}="([^"]*)"', ext) or [None, ""])[1] if re.search(rf'{k}="([^"]*)"', ext) else ""
             chans.append(dict(addr=addr, num=ch_num, disp=disp, src=src,
                               group=g("group-title"), tvg_id=g("tvg-id"),
                               tvg_name=g("tvg-name"), tvg_logo=g("tvg-logo")))
