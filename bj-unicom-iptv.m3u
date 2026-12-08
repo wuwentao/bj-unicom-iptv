@@ -151,6 +151,16 @@ rtp://239.3.1.114:3004
 rtp://239.3.1.144:3005
 #EXTINF:-1 channel-number="412" tvg-id="56" tvg-name="四川卫视" tvg-logo="https://epg.51zmt.top:8001/tb1/ws/sichuan.png" group-title="[高清]卫视;4K",四川卫视[412][4K HDR]
 rtp://239.3.1.131:3001
+#EXTINF:-1 channel-number="413" tvg-id="39" tvg-name="天津卫视" tvg-logo="https://epg.51zmt.top:8001/tb1/ws/tianjin.png" group-title="[高清]卫视;4K",天津卫视[413][4K HDR]
+rtp://239.3.1.178:3011
+#EXTINF:-1 channel-number="414" tvg-id="36" tvg-name="辽宁卫视" tvg-logo="https://epg.51zmt.top:8001/tb1/ws/liaoning.png" group-title="[高清]卫视;4K",辽宁卫视[414][4K HDR]
+rtp://239.3.1.171:3008
+#EXTINF:-1 channel-number="415" tvg-id="44" tvg-name="贵州卫视" tvg-logo="https://epg.51zmt.top:8001/tb1/ws/guizhou.png" group-title="[高清]卫视;4K",贵州卫视[415][4K HDR]
+rtp://239.3.1.170:3007
+#EXTINF:-1 channel-number="416" tvg-id="40" tvg-name="重庆卫视" tvg-logo="https://epg.51zmt.top:8001/tb1/ws/chongqing.png" group-title="[高清]卫视;4K",重庆卫视[416][4K HDR]
+rtp://239.3.1.177:3009
+#EXTINF:-1 channel-number="417" tvg-id="50" tvg-name="江西卫视" tvg-logo="https://epg.51zmt.top:8001/tb1/ws/jiangxi.png" group-title="[高清]卫视;4K",江西卫视[417][4K HDR]
+rtp://239.3.1.176:3010
 #EXTINF:-1 channel-number="515" tvg-id="" tvg-name="" tvg-logo="" group-title="4K",VBR测试-1[515][4K SDR]
 rtp://239.3.1.139:8001
 #EXTINF:-1 channel-number="502" tvg-id="" tvg-name="" tvg-logo="" group-title="[高清]北京IPTV",VBR测试-2[502][高清][1080p]
